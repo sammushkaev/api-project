@@ -1,0 +1,1983 @@
+openapi: 3.0.4
+info:
+  title: API приложения "Trip Plan" для планирования путешествий
+  description: |
+    API для мобильного приложения планирования путешествий с учетом расходов, 
+    маршрутов и документов. Поддержка оффлайн-режима и интеграции с соцсетями.
+  version: 1.0.0
+servers:
+  - url: https://api.tripplan.ru/v1
+    description: Production server
+  - url: http://localhost:8080/v1
+    description: Local development server
+
+tags:
+  - name: Authentication
+    description: Авторизация через социальные сети
+  - name: Users
+    description: Управление пользователями
+  - name: Trips
+    description: Управление путешествиями
+  - name: RoutePoints
+    description: Точки маршрута
+  - name: Expenses
+    description: Управление расходами
+  - name: Documents
+    description: Работа с документами
+  - name: Maps
+    description: Картографические операции
+  - name: Sync
+    description: Оффлайн-синхронизация
+
+paths:
+  /auth/{provider}:
+    post:
+      summary: Авторизация через социальную сеть
+      description: Авторизация пользователя через выбранного провайдера
+      tags:
+        - Authentication
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: Провайдер авторизации
+          schema:
+            type: string
+            enum: [yandex, vkontakte, odnoklassniki, mailru]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: Успешная авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Ошибка авторизации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /users/me:
+    get:
+      summary: Получить информацию о текущем пользователе
+      description: Возвращает информацию о текущем аутентифицированном пользователе
+      tags:
+        - Users
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Информация о пользователе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips:
+    get:
+      summary: Получить список путешествий пользователя
+      description: Возвращает список путешествий пользователя с фильтрацией по статусу
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: archived
+          in: query
+          description: Фильтр по архивированным путешествиям
+          required: false
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          description: Номер страницы (начинается с 1)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Количество элементов на странице (макс. 50)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Список путешествий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTrips'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Создать новое путешествие
+      description: Создает новое путешествие с указанием основных параметров
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripCreateRequest'
+      responses:
+        '201':
+          description: Путешествие успешно создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}:
+    get:
+      summary: Получить информацию о путешествии
+      description: Возвращает детальную информацию о путешествии со статистикой
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Информация о путешествии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripWithDetails'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    put:
+      summary: Обновить информацию о путешествии
+      description: Обновляет информацию о существующем путешествии
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripUpdateRequest'
+      responses:
+        '200':
+          description: Путешествие успешно обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      summary: Удалить путешествие
+      description: Удаляет путешествие по его ID
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Путешествие успешно удалено
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/archive:
+    post:
+      summary: Архивировать путешествие
+      description: Архивирует путешествие (перемещает в архив)
+      tags:
+        - Trips
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Путешествие успешно архивировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/route-points:
+    get:
+      summary: Получить точки маршрута путешествия
+      description: Возвращает все точки маршрута для указанного путешествия
+      tags:
+        - RoutePoints
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Список точек маршрута
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoutePoint'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Добавить точку маршрута
+      description: Добавляет новую точку маршрута к путешествию
+      tags:
+        - RoutePoints
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutePointCreateRequest'
+      responses:
+        '201':
+          description: Точка маршрута успешно добавлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutePoint'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/route-points/{point_id}:
+    put:
+      summary: Обновить точку маршрута
+      description: Обновляет информацию о точке маршрута
+      tags:
+        - RoutePoints
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: point_id
+          in: path
+          required: true
+          description: ID точки маршрута
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutePointUpdateRequest'
+      responses:
+        '200':
+          description: Точка маршрута успешно обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutePoint'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      summary: Удалить точку маршрута
+      description: Удаляет точку маршрута из путешествия
+      tags:
+        - RoutePoints
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: point_id
+          in: path
+          required: true
+          description: ID точки маршрута
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Точка маршрута успешно удалена
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/route-points/reorder:
+    post:
+      summary: Изменить порядок точек маршрута
+      description: Изменяет порядок следования точек маршрута в путешествии
+      tags:
+        - RoutePoints
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutePointsReorderRequest'
+      responses:
+        '200':
+          description: Порядок точек успешно обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/expenses:
+    get:
+      summary: Получить расходы путешествия
+      description: Возвращает все расходы для указанного путешествия с фильтрацией
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: category_id
+          in: query
+          description: Фильтр по категории расходов
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: start_date
+          in: query
+          description: Начальная дата периода (формат YYYY-MM-DD)
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          description: Конечная дата периода (формат YYYY-MM-DD)
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Список расходов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Expense'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      summary: Добавить расход
+      description: Добавляет новый расход к путешествию
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCreateRequest'
+      responses:
+        '201':
+          description: Расход успешно добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/expenses/{expense_id}:
+    put:
+      summary: Обновить расход
+      description: Обновляет информацию о расходе
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: expense_id
+          in: path
+          required: true
+          description: ID расхода
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseUpdateRequest'
+      responses:
+        '200':
+          description: Расход успешно обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      summary: Удалить расход
+      description: Удаляет расход из путешествия
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: expense_id
+          in: path
+          required: true
+          description: ID расхода
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Расход успешно удален
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /expense-categories:
+    get:
+      summary: Получить категории расходов
+      description: Возвращает список всех категорий расходов (системные и пользовательские)
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Список категорий расходов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExpenseCategory'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /expense-categories/custom:
+    post:
+      summary: Создать пользовательскую категорию
+      description: Создает новую пользовательскую категорию расходов
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomCategoryCreateRequest'
+      responses:
+        '201':
+          description: Категория успешно создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategory'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/documents:
+    get:
+      summary: Получить документы путешествия
+      description: Возвращает все документы, прикрепленные к путешествию
+      tags:
+        - Documents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: Поисковый запрос для полнотекстового поиска
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Список документов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/documents/upload:
+    post:
+      summary: Загрузить документ
+      description: Загружает документ и прикрепляет его к путешествию
+      tags:
+        - Documents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DocumentUploadRequest'
+      responses:
+        '201':
+          description: Документ успешно загружен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /documents/{document_id}:
+    delete:
+      summary: Удалить документ
+      description: Удаляет документ из системы
+      tags:
+        - Documents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          description: ID документа
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Документ успешно удален
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Документ не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /documents/{document_id}/download:
+    get:
+      summary: Скачать документ
+      description: Скачивает документ по его ID
+      tags:
+        - Documents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          description: ID документа
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Файл документа
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Документ не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /trips/{trip_id}/statistics:
+    get:
+      summary: Получить статистику расходов
+      description: Возвращает статистику расходов по путешествию
+      tags:
+        - Expenses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID путешествия
+          schema:
+            type: string
+            format: uuid
+        - name: period
+          in: query
+          description: Период анализа
+          required: false
+          schema:
+            type: string
+            enum: [all, week, month, custom]
+            default: all
+        - name: start_date
+          in: query
+          description: Начальная дата (для custom периода)
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          description: Конечная дата (для custom периода)
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Статистика расходов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseStatistics'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Путешествие не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /maps/search:
+    get:
+      summary: Поиск мест на карте
+      description: Ищет места на карте по запросу пользователя
+      tags:
+        - Maps
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Поисковый запрос
+          schema:
+            type: string
+        - name: lat
+          in: query
+          description: Широта центра поиска
+          required: false
+          schema:
+            type: number
+            format: float
+        - name: lon
+          in: query
+          description: Долгота центра поиска
+          required: false
+          schema:
+            type: number
+            format: float
+        - name: radius
+          in: query
+          description: Радиус поиска в метрах
+          required: false
+          schema:
+            type: integer
+            default: 10000
+      responses:
+        '200':
+          description: Результаты поиска
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MapSearchResult'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /sync:
+    post:
+      summary: Синхронизировать данные
+      description: Синхронизирует данные после работы в оффлайн-режиме
+      tags:
+        - Sync
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncRequest'
+      responses:
+        '200':
+          description: Данные успешно синхронизированы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResponse'
+        '400':
+          description: Неверный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # Основные схемы
+    AuthRequest:
+      type: object
+      required:
+        - access_token
+      properties:
+        access_token:
+          type: string
+          description: Токен доступа от провайдера авторизации
+          example: "ya29.a0AfH6SMB..."
+        device_id:
+          type: string
+          description: Идентификатор устройства для push-уведомлений
+          example: "device_123456"
+
+    AuthResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT токен для доступа к API
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        refresh_token:
+          type: string
+          description: Токен для обновления
+          example: "refresh_token_123"
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Идентификатор пользователя из соцсети
+          example: "vk_123456"
+        name:
+          type: string
+          description: Имя пользователя
+          example: "Иван Иванов"
+        avatar_url:
+          type: string
+          format: uri
+          description: URL аватара
+          example: "https://example.com/avatar.jpg"
+        created_at:
+          type: string
+          format: date-time
+          description: Дата регистрации
+          example: "2023-12-01T10:00:00Z"
+        last_login:
+          type: string
+          format: date-time
+          description: Дата последнего входа
+          example: "2023-12-01T14:30:00Z"
+
+    Trip:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор путешествия
+          example: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+        title:
+          type: string
+          description: Название путешествия
+          example: "Отпуск в Италии"
+        country:
+          type: string
+          description: Страна назначения
+          example: "Италия"
+        city:
+          type: string
+          description: Город назначения
+          example: "Рим"
+        start_date:
+          type: string
+          format: date
+          description: Дата начала поездки
+          example: "2024-06-15"
+        end_date:
+          type: string
+          format: date
+          description: Дата окончания поездки
+          example: "2024-06-30"
+        planned_budget:
+          type: number
+          format: decimal
+          description: Плановый бюджет
+          example: 150000.00
+        created_at:
+          type: string
+          format: date-time
+          description: Дата создания
+          example: "2023-12-01T14:30:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          description: Дата обновления
+          example: "2023-12-01T15:45:00Z"
+        is_archived:
+          type: boolean
+          description: Флаг архивации
+          example: false
+
+    TripWithDetails:
+      allOf:
+        - $ref: '#/components/schemas/Trip'
+        - type: object
+          properties:
+            total_expenses:
+              type: number
+              format: decimal
+              description: Общая сумма расходов
+              example: 75000.50
+            remaining_budget:
+              type: number
+              format: decimal
+              description: Оставшийся бюджет
+              example: 74999.50
+            route_points_count:
+              type: integer
+              description: Количество точек маршрута
+              example: 15
+            documents_count:
+              type: integer
+              description: Количество документов
+              example: 8
+
+    TripCreateRequest:
+      type: object
+      required:
+        - title
+        - country
+        - city
+        - start_date
+        - end_date
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название путешествия
+          example: "Отпуск в Италии"
+        country:
+          type: string
+          maxLength: 100
+          description: Страна назначения
+          example: "Италия"
+        city:
+          type: string
+          maxLength: 100
+          description: Город назначения
+          example: "Рим"
+        start_date:
+          type: string
+          format: date
+          description: Дата начала поездки
+          example: "2024-06-15"
+        end_date:
+          type: string
+          format: date
+          description: Дата окончания поездки
+          example: "2024-06-30"
+        planned_budget:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Плановый бюджет
+          example: 150000.00
+
+    TripUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          description: Название путешествия
+          example: "Отпуск в Италии - исправлено"
+        country:
+          type: string
+          maxLength: 100
+          description: Страна назначения
+          example: "Италия"
+        city:
+          type: string
+          maxLength: 100
+          description: Город назначения
+          example: "Рим"
+        start_date:
+          type: string
+          format: date
+          description: Дата начала поездки
+          example: "2024-06-16"
+        end_date:
+          type: string
+          format: date
+          description: Дата окончания поездки
+          example: "2024-07-01"
+        planned_budget:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Плановый бюджет
+          example: 160000.00
+
+    # Точки маршрута
+    RoutePoint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор точки маршрута
+          example: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+        name:
+          type: string
+          description: Название точки
+          example: "Колизей"
+        address:
+          type: string
+          description: Адрес точки
+          example: "Piazza del Colosseo, 1, 00184 Roma RM, Италия"
+        notes:
+          type: string
+          description: Заметки о точке
+          example: "Купить билеты онлайн заранее"
+        planned_time:
+          type: string
+          format: date-time
+          description: Плановое время посещения
+          example: "2024-06-16T10:00:00Z"
+        order_index:
+          type: integer
+          description: Порядковый номер в маршруте
+          example: 1
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        created_at:
+          type: string
+          format: date-time
+          description: Дата создания
+          example: "2023-12-01T15:30:00Z"
+
+    Coordinates:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: decimal
+          minimum: -90
+          maximum: 90
+          description: Широта
+          example: 41.890251
+        longitude:
+          type: number
+          format: decimal
+          minimum: -180
+          maximum: 180
+          description: Долгота
+          example: 12.492373
+
+    RoutePointCreateRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Название точки
+          example: "Колизей"
+        address:
+          type: string
+          maxLength: 500
+          description: Адрес точки
+          example: "Piazza del Colosseo, 1, 00184 Roma RM, Италия"
+        notes:
+          type: string
+          description: Заметки о точке
+          example: "Купить билеты онлайн заранее"
+        planned_time:
+          type: string
+          format: date-time
+          description: Плановое время посещения
+          example: "2024-06-16T10:00:00Z"
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+
+    RoutePointUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Название точки
+          example: "Колизей - обновлено"
+        address:
+          type: string
+          maxLength: 500
+          description: Адрес точки
+          example: "Piazza del Colosseo, 1, 00184 Roma RM, Италия"
+        notes:
+          type: string
+          description: Заметки о точке
+          example: "Билеты куплены на 11:00"
+        planned_time:
+          type: string
+          format: date-time
+          description: Плановое время посещения
+          example: "2024-06-16T11:00:00Z"
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+
+    RoutePointsReorderRequest:
+      type: object
+      required:
+        - point_ids
+      properties:
+        point_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Новый порядок идентификаторов точек
+          example: ["id1", "id2", "id3"]
+
+    # Расходы
+    Expense:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор расхода
+          example: "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6"
+        category:
+          $ref: '#/components/schemas/ExpenseCategory'
+        amount:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Сумма расхода
+          example: 2450.50
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Код валюты
+          example: "RUB"
+        expense_date:
+          type: string
+          format: date
+          description: Дата расхода
+          example: "2024-06-15"
+        description:
+          type: string
+          description: Описание расхода
+          example: "Билеты на поезд Москва-Санкт-Петербург"
+        attached_document:
+          $ref: '#/components/schemas/Document'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          description: Дата создания
+          example: "2023-12-01T16:45:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          description: Дата обновления
+          example: "2023-12-01T17:00:00Z"
+
+    ExpenseCreateRequest:
+      type: object
+      required:
+        - category_id
+        - amount
+        - currency
+        - expense_date
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          description: ID категории расходов
+          example: "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
+        amount:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Сумма расхода
+          example: 2450.50
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          default: "RUB"
+          description: Код валюты
+          example: "RUB"
+        expense_date:
+          type: string
+          format: date
+          description: Дата расхода
+          example: "2024-06-15"
+        description:
+          type: string
+          maxLength: 500
+          description: Описание расхода
+          example: "Билеты на поезд Москва-Санкт-Петербург"
+        document_id:
+          type: string
+          format: uuid
+          description: ID документа для прикрепления
+          example: "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
+
+    ExpenseUpdateRequest:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          description: ID категории расходов
+          example: "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
+        amount:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Сумма расхода
+          example: 2500.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Код валюты
+          example: "RUB"
+        expense_date:
+          type: string
+          format: date
+          description: Дата расхода
+          example: "2024-06-15"
+        description:
+          type: string
+          maxLength: 500
+          description: Описание расхода
+          example: "Билеты на поезд Москва-Санкт-Петербург (обновлено)"
+        document_id:
+          type: string
+          format: uuid
+          description: ID документа для прикрепления
+          example: "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
+
+    ExpenseCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор категории
+          example: "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
+        name:
+          type: string
+          description: Название категории
+          example: "Транспорт"
+        icon_name:
+          type: string
+          description: Название иконки
+          example: "train"
+        color_hex:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          description: Цвет в HEX формате
+          example: "#3B82F6"
+        is_default:
+          type: boolean
+          description: Системная категория
+          example: true
+        is_custom:
+          type: boolean
+          readOnly: true
+          description: Пользовательская категория
+          example: false
+
+    CustomCategoryCreateRequest:
+      type: object
+      required:
+        - name
+        - icon_name
+        - color_hex
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Название категории
+          example: "Сувениры"
+        icon_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Название иконки
+          example: "gift"
+        color_hex:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          description: Цвет в HEX формате
+          example: "#8B5CF6"
+
+    # Документы
+    Document:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Идентификатор документа
+          example: "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
+        filename:
+          type: string
+          description: Имя файла
+          example: "train_tickets.pdf"
+        file_type:
+          type: string
+          enum: [PDF, JPEG, PNG, HEIC]
+          description: Тип файла
+          example: "PDF"
+        file_size:
+          type: integer
+          minimum: 0
+          description: Размер файла в байтах
+          example: 2048576
+        description:
+          type: string
+          description: Описание документа
+          example: "Билеты на поезд"
+        uploaded_at:
+          type: string
+          format: date-time
+          description: Дата загрузки
+          example: "2023-12-01T17:30:00Z"
+        download_url:
+          type: string
+          format: uri
+          readOnly: true
+          description: URL для скачивания
+          example: "https://storage.tripplan.ru/documents/123.pdf"
+        preview_url:
+          type: string
+          format: uri
+          readOnly: true
+          description: URL превью (для изображений)
+          example: "https://storage.tripplan.ru/previews/123.jpg"
+
+    DocumentUploadRequest:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: Файл документа
+        description:
+          type: string
+          description: Описание документа
+          example: "Билеты на поезд"
+        expense_id:
+          type: string
+          format: uuid
+          description: ID расхода для привязки
+          example: "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6"
+
+    # Статистика
+    ExpenseStatistics:
+      type: object
+      properties:
+        total_expenses:
+          type: number
+          format: decimal
+          description: Общая сумма расходов
+          example: 75000.50
+        average_daily_expense:
+          type: number
+          format: decimal
+          description: Средний дневной расход
+          example: 5000.03
+        planned_budget:
+          type: number
+          format: decimal
+          description: Плановый бюджет
+          example: 150000.00
+        remaining_budget:
+          type: number
+          format: decimal
+          description: Оставшийся бюджет
+          example: 74999.50
+        budget_usage_percentage:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+          description: Процент использования бюджета
+          example: 50.0
+        category_breakdown:
+          type: array
+          items:
+            type: object
+            properties:
+              category:
+                $ref: '#/components/schemas/ExpenseCategory'
+              total:
+                type: number
+                format: decimal
+                description: Сумма по категории
+              percentage:
+                type: number
+                format: float
+                description: Процент от общей суммы
+        daily_expenses:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+                description: Дата
+              total:
+                type: number
+                format: decimal
+                description: Сумма расходов за день
+
+    # Поиск на карте
+    MapSearchResult:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Название места
+          example: "Колизей"
+        address:
+          type: string
+          description: Адрес
+          example: "Piazza del Colosseo, 1, 00184 Roma RM, Италия"
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        category:
+          type: string
+          description: Категория места
+          example: "landmark"
+        rating:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 5
+          description: Рейтинг
+          example: 4.7
+        distance:
+          type: number
+          description: Расстояние в метрах от центра поиска
+          example: 1250
+
+    # Синхронизация
+    SyncRequest:
+      type: object
+      required:
+        - device_id
+      properties:
+        device_id:
+          type: string
+          description: Идентификатор устройства
+          example: "device_123456"
+        last_sync_at:
+          type: string
+          format: date-time
+          description: Время последней синхронизации
+          example: "2023-12-01T10:00:00Z"
+        created:
+          type: object
+          properties:
+            trips:
+              type: array
+              items:
+                $ref: '#/components/schemas/TripCreateRequest'
+            route_points:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoutePointCreateRequest'
+            expenses:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExpenseCreateRequest'
+        updated:
+          type: object
+          properties:
+            trips:
+              type: array
+              items:
+                $ref: '#/components/schemas/TripUpdateRequest'
+            route_points:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoutePointUpdateRequest'
+            expenses:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExpenseUpdateRequest'
+        deleted:
+          type: object
+          properties:
+            trip_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+            route_point_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+            expense_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+            document_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+
+    SyncResponse:
+      type: object
+      properties:
+        sync_at:
+          type: string
+          format: date-time
+          description: Время синхронизации
+          example: "2023-12-01T18:30:00Z"
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              entity_type:
+                type: string
+                enum: [trip, route_point, expense, document]
+                description: Тип сущности
+              entity_id:
+                type: string
+                format: uuid
+                description: ID сущности
+              conflict_type:
+                type: string
+                enum: [version_mismatch, deleted_on_server]
+                description: Тип конфликта
+              local_version:
+                type: object
+                description: Локальная версия данных
+              server_version:
+                type: object
+                description: Серверная версия данных
+        created:
+          type: object
+          properties:
+            trips:
+              type: array
+              items:
+                $ref: '#/components/schemas/Trip'
+            route_points:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoutePoint'
+            expenses:
+              type: array
+              items:
+                $ref: '#/components/schemas/Expense'
+        updated:
+          type: object
+          properties:
+            trips:
+              type: array
+              items:
+                $ref: '#/components/schemas/Trip'
+            route_points:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoutePoint'
+            expenses:
+              type: array
+              items:
+                $ref: '#/components/schemas/Expense'
+
+    # Пагинация
+    PaginatedTrips:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Trip'
+        pagination:
+          $ref: '#/components/schemas/PaginationInfo'
+
+    PaginationInfo:
+      type: object
+      properties:
+        current_page:
+          type: integer
+          description: Текущая страница
+          example: 1
+        per_page:
+          type: integer
+          description: Элементов на странице
+          example: 20
+        total_items:
+          type: integer
+          description: Всего элементов
+          example: 150
+        total_pages:
+          type: integer
+          description: Всего страниц
+          example: 8
+        has_next:
+          type: boolean
+          description: Есть следующая страница
+          example: true
+        has_prev:
+          type: boolean
+          description: Есть предыдущая страница
+          example: false
+
+    # Ответы
+    SuccessResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Статус операции
+          example: "success"
+        message:
+          type: string
+          description: Сообщение
+          example: "Операция выполнена успешно"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+              description: Код ошибки
+              example: 400
+            message:
+              type: string
+              description: Сообщение об ошибке
+              example: "Неверные данные запроса"
+            details:
+              type: array
+              items:
+                type: string
+              description: Детали ошибки
+              example: ["Дата окончания не может быть раньше даты начала"]
